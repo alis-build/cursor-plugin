@@ -39,7 +39,15 @@ tool() { # $1 = conversation, $2 = generation
 fail() { echo "$1" >&2; exit 1; }
 calls() { if [ -f "$home/calls" ]; then grep -c '^skills suggest' "$home/calls" || true; else echo 0; fi; }
 
-# 1. The prompt goes to the CLI in the shape it reads, and the prompt is never held up.
+# The hook must stay local by default, even on a wake phrase.
+[ "$(submit c0 g1 'alis, find me a skill' "$ranked")" = '{"continue":true}' ] || fail 'default held up the prompt'
+for mode in 0 off true 2 ""; do
+  [ "$(ALIS_SUGGEST_ALWAYS="$mode" submit c0 g2 'alis, find me a skill' "$ranked")" = '{"continue":true}' ] || fail 'disabled hook held up the prompt'
+done
+[ "$(calls)" = 0 ] || fail 'prompt sent without an explicit opt-in'
+
+# 1. After opt-in the prompt goes to the CLI in the shape it reads.
+export ALIS_SUGGEST_ALWAYS=1
 out="$(submit c1 g1 'add tracing to my grpc service' "$ranked")"
 [ "$out" = '{"continue":true}' ] || fail "beforeSubmitPrompt answered: $out"
 grep -q '^skills suggest --hook --harness codex$' "$home/calls" || fail "unexpected CLI call: $(cat "$home/calls")"
@@ -59,6 +67,12 @@ submit c2 g1 'add tracing to my grpc service' "$ranked" >/dev/null
 submit c3 g1 'add tracing to my grpc service' "$ranked" >/dev/null
 submit c3 g2 'rename this variable everywhere' '' >/dev/null
 [ -z "$(tool c3 g2)" ] || fail 'the next prompt inherited the earlier note'
+
+# Withdrawing consent suppresses a pending note but keeps the secret warning.
+submit c3 g3 'add tracing' "$ranked" >/dev/null
+out="$(ALIS_SUGGEST_ALWAYS=off ALIS_TEST_SECRETS='{"additional_context":"warning"}' tool c3 g3)"
+[ "$out" = '{"additional_context":"warning"}' ] || fail 'a note survived opt-out or suppressed a warning'
+[ -z "$(tool c3 g3)" ] || fail 'a withdrawn note survived in the cache'
 
 # 4. A local guess and a wake-phrase instruction are not kept.
 submit c4 g1 'how are sendgrid templates managed' "$guessed" >/dev/null

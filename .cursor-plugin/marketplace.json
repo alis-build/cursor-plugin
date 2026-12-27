@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Alis Build plugins for Cursor",
-    "version": "0.24.2"
+    "version": "0.30.0"
   },
   "plugins": [
     {
       "name": "tools",
       "source": "./plugins/tools",
       "description": "Connect Cursor to Alis Build through the alis CLI and workspace context.",
-      "version": "0.29.1"
+      "version": "0.30.0"
     }
   ]
 }

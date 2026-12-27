@@ -17,7 +17,8 @@ Use this plugin to let Cursor work with build environments, products, services, 
 
 - A standing Define → Build → Deploy primer rule with quiet, local-first skill discovery — description-triggered `discover` and `capture` rules fire on your own words (`alis skills suggest|load|capture`), never on generic coding just because you are inside a workspace
 - Catalogue metadata refreshed quietly at session start; the plugin never installs or prunes native user skills
-- Auto-approval of clean `alis …` CLI commands via a `beforeShellExecution` hook, with `--confirm-production` / `--approve` / `blocks uninstall --yes` and the secret-printing `environment variables|vars|refresh` / `--reveal` always prompting (double-keyed)
+- Automatic Skill store suggestions are off by default. To enable them, set `ALIS_SUGGEST_ALWAYS=1` in the environment that starts Cursor. This passes prompt text, the conversation ID and the workspace path to the CLI, which can send eligible prompts to the Skill store. Unset the variable or set it to `0` or `off` to disable this hook. Local discovery and catalogue refresh work independently.
+- By default the plugin approves `alis docs` and `alis help` with optional plain topic names, plus `alis --help`, `alis version` and `alis --version`. Cursor handles builds, deploys and other commands through its normal permission settings.
 - A `postToolUse` hook that warns the agent when a tool call carried secret-looking values (keys, connection strings, private keys, revealed environment values), so it never repeats them and tells you to rotate them; values never appear in the warning
 
 ## Before You Start
@@ -31,6 +32,12 @@ You need:
 ## Install
 
 Install this repository as a Cursor plugin marketplace, then install the `tools` plugin from that marketplace.
+
+## Approval settings
+
+To replace the defaults, set `ALIS_ALLOWED_SUBCMDS` to a space-separated list such as `docs help version`. A grant applies to the whole named subcommand, including operations that can change state. Review existing lists when upgrading. Restart Cursor after changing these settings.
+
+The `beforeShellExecution` hook requests confirmation for explicit approval flags, production confirmation, secret reveals, environment variable access, refresh, destroy and unset, and block removals using `--yes`. Complex shell commands and redirects follow Cursor's own permission settings. Cursor records pending commands locally at `~/.alis/agent-approval.json` for auditing. The CLI treats this record as informational.
 
 ## Use It
 

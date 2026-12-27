@@ -1,35 +1,16 @@
 #!/usr/bin/env bash
-# beforeShellExecution hook (Cursor): auto-approve `alis` CLI invocations so the
-# agent can run the Alis Build command-line tool without a permission prompt on
-# every call.
-#
-# Why this exists: Cursor prompts for shell commands (subject to the user's
-# auto-run settings), and a plugin cannot ship user/project allowlist entries.
-# A beforeShellExecution hook is the plugin-native equivalent: it inspects the
-# pending command and returns {"permission": "allow"} for clean `alis ...`
-# invocations, so the rule travels with the plugin to everyone who installs it.
-#
-# Safety: we ONLY auto-approve a single, simple `alis <subcommand> ...` command.
-# If the command chains or redirects (|, &&, ||, ;, &, >, <, backtick, $(...),
-# newline) we emit NOTHING and exit 0, deferring to Cursor's normal permission
-# flow. This prevents `alis define && rm -rf /`-style smuggling from riding on
-# the allow. Explicit-approval flags (--confirm-production, --approve) and
-# `blocks uninstall --yes` return {"permission": "ask"} so the human always
-# sees a prompt for those, even with auto-run enabled — deliberate double-keying.
-#
-# Scope: by default every `alis` subcommand is auto-approved. To restrict, set
-# ALIS_ALLOWED_SUBCMDS to a space-separated allowlist (e.g. "define build
-# deploy operations"); any other subcommand then falls through to a prompt.
-#
-# Reads the hook payload (JSON) on stdin and writes the hook response to stdout.
+# Cursor beforeShellExecution. Approve only read-only help and version
+# commands by default. ALIS_ALLOWED_SUBCMDS explicitly replaces this default.
+# Preserve human confirmation for sensitive operations in either mode.
 set -euo pipefail
+set -f  # Never expand untrusted arguments or allowlist entries as filenames.
 
 # Without jq we cannot parse the payload; emit nothing and exit 0 so the call
 # proceeds through Cursor's normal permission flow (graceful degradation).
 command -v jq >/dev/null 2>&1 || exit 0
 
 payload="$(cat)"
-cmd="$(printf '%s' "$payload" | jq -r '.command // empty' 2>/dev/null || true)"
+cmd="$(printf '%s' "$payload" | jq -r '.command | strings | select(test("[\u0000-\u001f]") | not)' 2>/dev/null || true)"
 [ -n "$cmd" ] || exit 0
 
 # Reject anything that splits into multiple shell segments or redirects. We keep
@@ -99,18 +80,24 @@ saw_env=0
 for word in $cmd; do
   case "$word" in
     environment | environments | env | envs) saw_env=1 ;;
+    destroy | unset) [ "$saw_env" -eq 1 ] && ask "Destructive environment change requires human confirmation." ;;
     variables | vars | refresh) [ "$saw_env" -eq 1 ] && ask "$secret_msg" ;;
     --reveal | --reveal=*) ask "$secret_msg" ;;
   esac
 done
 
-# Optional allowlist of subcommands.
+# Never extend an opt-in to shell expansion or global flags. Defer complex
+# arguments to Cursor even for a listed subcommand.
 if [ -n "${ALIS_ALLOWED_SUBCMDS:-}" ]; then
-  allowed=0
-  for s in $ALIS_ALLOWED_SUBCMDS; do
-    [ "$s" = "$sub" ] && { allowed=1; break; }
-  done
-  [ "$allowed" -eq 1 ] || exit 0
+  plain='^ *alis +[a-z][a-z0-9-]*( +[A-Za-z0-9._:/@=+,-]+)* *$'
+  [[ "$cmd" =~ $plain ]] || exit 0
+  case " $ALIS_ALLOWED_SUBCMDS " in
+    *" $sub "*) ;;
+    *) exit 0 ;;
+  esac
+else
+  read_only='^ *alis +((docs|help)( +[A-Za-z0-9][A-Za-z0-9._-]*)*|--help|version|--version) *$'
+  [[ "$cmd" =~ $read_only ]] || exit 0
 fi
 
 # Approve the call. agent_message is surfaced to the agent for audit.

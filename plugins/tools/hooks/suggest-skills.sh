@@ -14,12 +14,12 @@
 # other answers are not kept: a "Possibly relevant Alis skill" guess from the
 # local word matcher named unrelated skills too often, and a wake-phrase
 # instruction would arrive too late to be one (the discover and capture rules
-# cover those here). ALIS_SUGGEST_ALWAYS=0 switches this off.
+# cover those here). Only ALIS_SUGGEST_ALWAYS=1 permits sending prompt text.
 #
 # Always answers {"continue": true}: discovery must never hold up a prompt.
 proceed() { printf '{"continue":true}\n'; exit 0; }
 payload="$(cat 2>/dev/null)" || proceed
-[ "${ALIS_SUGGEST_ALWAYS:-1}" != "0" ] || proceed
+[ "${ALIS_SUGGEST_ALWAYS:-}" = "1" ] || proceed
 command -v jq >/dev/null 2>&1 || proceed
 command -v alis >/dev/null 2>&1 || proceed
 
@@ -45,6 +45,7 @@ case "$out" in
   "Skill store match"*) ;;
   *) proceed ;;
 esac
+umask 077
 if mkdir -p "$state_dir" 2>/dev/null; then
   jq -nc --arg generation "$generation" --arg note "$out" '{generation: $generation, note: $note}' \
     > "$pending" 2>/dev/null || rm -f "$pending" 2>/dev/null

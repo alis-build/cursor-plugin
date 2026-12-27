@@ -22,6 +22,7 @@ if [ -n "$conversation" ] && [ -r "$pending" ]; then
   note="$(jq -r --arg generation "$generation" 'select(.generation == $generation) | .note // empty' "$pending" 2>/dev/null || true)"
   rm -f "$pending" 2>/dev/null || true
 fi
+[ "${ALIS_SUGGEST_ALWAYS:-}" = "1" ] || note=""
 if [ -n "$note" ]; then
   note="About the request you are working on: $note
 If the skill fits, load it before going further, or name it in your answer. If it does not fit, do not mention it."
